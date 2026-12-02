@@ -91,4 +91,9 @@
   .grid-2, .grid-3, .grid-4,
   .split-2-1, .split-1-2,
   .page-title-block { grid-template-columns: 1fr; }
+
+  /* Project rows set their desktop columns inline (style="grid-template-
+     columns: 1fr 1.5fr"); force a single column so the image sits on top
+     and the description follows below it. */
+  .grid-2[style*="grid-template-columns"] { grid-template-columns: 1fr !important; gap: 24px; }
 }
