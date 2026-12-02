@@ -1522,6 +1522,14 @@ html.pt-off body::after { display: none; }
 html.pt-off .pt-pending { opacity: 1; }
 html.pt-off .pt-in { animation: none; }
 
+/* No page transitions on mobile (matches MOBILE_MQ in main.js) */
+@media (max-width: 768px) {
+  body::after { display: none; }
+  .nav-row > *, .pt-in { animation: none; }
+  .pt-pending { opacity: 1; }
+  .pt-toggle-btn { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   body::after { display: none; }

@@ -93,8 +93,11 @@
   /* Exit transition: a forest curtain sweeps up, then we navigate. The next
      page's CSS entry curtain starts fully covering and lifts away, so the
      two halves read as one continuous wipe. */
+  // Transitions are desktop-only; keep in sync with the 768px rule in blueprint.css.
+  var MOBILE_MQ = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
   function transitionsOff() {
-    return REDUCED || document.documentElement.classList.contains('pt-off');
+    return REDUCED || (MOBILE_MQ && MOBILE_MQ.matches) ||
+      document.documentElement.classList.contains('pt-off');
   }
 
   /* Header button (left of the Bottle Art icon) that pauses / resumes the
