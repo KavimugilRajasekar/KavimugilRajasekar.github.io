@@ -1418,8 +1418,114 @@ img.blend-lum:focus-visible {
 /* ============================================================
    Reduced motion
    ============================================================ */
+/* ============================================================
+   Page transitions — curtain wipe + "building up" reveal
+   Entry curtain is pure CSS (covers the first paint, then lifts).
+   Exit curtain + block reveals are driven by main.js.
+   ============================================================ */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  pointer-events: none;
+  background-color: var(--forest);
+  background-image:
+    linear-gradient(rgba(158, 255, 191, 0.10) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(158, 255, 191, 0.10) 1px, transparent 1px);
+  background-size: 48px 48px;
+  border-bottom: 2px solid var(--mint);
+  transform: translateY(-101%);
+  animation: pt-uncover .7s cubic-bezier(.76, 0, .24, 1) .08s backwards;
+}
+@keyframes pt-uncover {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-101%); }
+}
+
+.pt-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 2001;
+  pointer-events: all;
+  background-color: var(--forest);
+  background-image:
+    linear-gradient(rgba(158, 255, 191, 0.10) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(158, 255, 191, 0.10) 1px, transparent 1px);
+  background-size: 48px 48px;
+  border-top: 2px solid var(--mint);
+  transform: translateY(101%);
+  animation: pt-cover .5s cubic-bezier(.76, 0, .24, 1) forwards;
+}
+@keyframes pt-cover {
+  to { transform: translateY(0); }
+}
+html.pt-leaving .page-shell > main {
+  transition: transform .5s cubic-bezier(.76, 0, .24, 1), opacity .4s ease;
+  transform: translateY(-40px);
+  opacity: 0.4;
+}
+
+/* Header pieces drop in as the curtain lifts */
+.nav-row > * {
+  animation: pt-drop .6s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+.nav-row > *:nth-child(1) { animation-delay: .45s; }
+.nav-row > *:nth-child(2) { animation-delay: .52s; }
+.nav-row > *:nth-child(3) { animation-delay: .59s; }
+@keyframes pt-drop {
+  from { opacity: 0; transform: translateY(-14px); }
+}
+
+/* Content blocks: hidden until revealed, then rise + unclip upward */
+.pt-pending { opacity: 0; }
+.pt-in {
+  animation: pt-rise .75s cubic-bezier(.2, .8, .2, 1) var(--pt-delay, 0ms) backwards;
+}
+@keyframes pt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+    clip-path: inset(100% 0 0 0);
+  }
+  60% { opacity: 1; }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Transitions toggle (injected left of the Bottle Art button by main.js) */
+.pt-toggle-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  color: var(--forest);
+  border: 1px solid var(--forest);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color .2s ease, color .2s ease;
+}
+.pt-toggle-btn:hover,
+.pt-toggle-btn:focus-visible { background: var(--forest); color: var(--paper); }
+.pt-toggle-btn .pt-icon-play { display: none; }
+html.pt-off .pt-toggle-btn .pt-icon-play { display: block; }
+html.pt-off .pt-toggle-btn .pt-icon-pause { display: none; }
+
+/* Transitions switched off by the visitor */
+html.pt-off body::after,
+html.pt-off .nav-row > * { animation: none; }
+html.pt-off body::after { display: none; }
+html.pt-off .pt-pending { opacity: 1; }
+html.pt-off .pt-in { animation: none; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  body::after { display: none; }
+  .pt-pending { opacity: 1; }
   .net-graph .orbit-group { animation: none; }
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

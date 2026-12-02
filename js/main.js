@@ -88,6 +88,142 @@
     });
   }
 
+  var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  /* Exit transition: a forest curtain sweeps up, then we navigate. The next
+     page's CSS entry curtain starts fully covering and lifts away, so the
+     two halves read as one continuous wipe. */
+  function transitionsOff() {
+    return REDUCED || document.documentElement.classList.contains('pt-off');
+  }
+
+  /* Header button (left of the Bottle Art icon) that pauses / resumes the
+     page transitions. Choice persists in localStorage; an inline <head>
+     script applies html.pt-off before first paint so the entry curtain
+     never flashes. */
+  function setupTransitionToggle() {
+    var bottle = document.querySelector('.nav-actions .bottle-icon-btn');
+    if (!bottle) return;
+    var root = document.documentElement;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pt-toggle-btn';
+    btn.innerHTML =
+      '<svg class="pt-icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+        '<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>' +
+      '<svg class="pt-icon-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+        '<path d="M7 5l12 7-12 7z"/></svg>';
+    function sync() {
+      var off = root.classList.contains('pt-off');
+      btn.setAttribute('aria-pressed', off ? 'true' : 'false');
+      var t = off ? 'Resume page transitions' : 'Pause page transitions';
+      btn.setAttribute('aria-label', t);
+      btn.title = t;
+    }
+    btn.addEventListener('click', function () {
+      var off = root.classList.toggle('pt-off');
+      try { localStorage.setItem('pt-off', off ? '1' : '0'); } catch (e) {}
+      if (off) {
+        // Reveal anything still waiting to build in.
+        document.querySelectorAll('.pt-pending, .pt-in').forEach(function (el) {
+          el.classList.remove('pt-pending', 'pt-in');
+        });
+      }
+      sync();
+    });
+    sync();
+    bottle.parentNode.insertBefore(btn, bottle);
+  }
+
+  var leaving = false;
+  function navigateTo(url) {
+    if (transitionsOff()) { window.location.href = url; return; }
+    if (leaving) return;
+    leaving = true;
+    document.documentElement.classList.add('pt-leaving');
+    var curtain = document.createElement('div');
+    curtain.className = 'pt-curtain';
+    curtain.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(curtain);
+    var go = function () { window.location.href = url; };
+    curtain.addEventListener('animationend', go, { once: true });
+    setTimeout(go, 700); // safety net if animationend never fires
+  }
+
+  function setupPageTransitions() {
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 ||
+          e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a || a.target && a.target !== '_self' || a.hasAttribute('download')) return;
+      var url;
+      try { url = new URL(a.href, window.location.href); } catch (err) { return; }
+      if (url.origin !== window.location.origin) return;
+      if (!/(\.html?|\/)$/i.test(url.pathname)) return;          // pages only, not PDFs etc.
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return; // same-page anchors
+      e.preventDefault();
+      navigateTo(url.href);
+    });
+
+    // Coming back via bfcache: drop the curtain we left behind.
+    window.addEventListener('pageshow', function (e) {
+      if (!e.persisted) return;
+      leaving = false;
+      document.documentElement.classList.remove('pt-leaving');
+      document.querySelectorAll('.pt-curtain').forEach(function (c) { c.remove(); });
+    });
+  }
+
+  /* "Building up": content blocks rise into place in sequence. Blocks in view
+     on load follow the lifting curtain; the rest build as they scroll in. */
+  function setupBuildUp() {
+    if (transitionsOff() || !('IntersectionObserver' in window)) return;
+    var main = document.querySelector('.page-shell > main');
+    if (!main) return;
+
+    var sel = [
+      '.page-title-block > *', '.hero-content > *', '.hero > .wireframe',
+      '.section-head', '.cell', '.grid-2 > *', '.grid-3 > *', '.grid-4 > *',
+      '.section > .container > *'
+    ].join(',');
+    var all = Array.prototype.slice.call(main.querySelectorAll(sel));
+    // Keep the innermost blocks only, so nothing animates twice.
+    var blocks = all.filter(function (el) {
+      return !all.some(function (o) { return o !== el && el.contains(o); });
+    });
+    var pager = document.querySelector('.page-pager');
+    if (pager) blocks.push(pager);
+    if (!blocks.length) return;
+
+    blocks.forEach(function (el) { el.classList.add('pt-pending'); });
+
+    var firstBatch = true;
+    var io = new IntersectionObserver(function (entries) {
+      var shown = entries.filter(function (en) { return en.isIntersecting; })
+        .map(function (en) { return en.target; })
+        .sort(function (a, b) {
+          var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+          return (ra.top - rb.top) || (ra.left - rb.left);
+        });
+      var base = firstBatch ? 380 : 0, step = firstBatch ? 90 : 70;
+      firstBatch = false;
+      shown.forEach(function (el, i) {
+        io.unobserve(el);
+        if (!el.classList.contains('pt-pending')) return; // paused mid-way
+        el.style.setProperty('--pt-delay', (base + Math.min(i, 8) * step) + 'ms');
+        el.classList.remove('pt-pending');
+        el.classList.add('pt-in');
+        el.addEventListener('animationend', function done(ev) {
+          if (ev.target !== el) return;
+          el.removeEventListener('animationend', done);
+          el.classList.remove('pt-in');
+          el.style.removeProperty('--pt-delay');
+        });
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.01 });
+    blocks.forEach(function (el) { io.observe(el); });
+  }
+
   /* Prev / Next pager — injected above the footer on top-level pages.
      Order comes from the primary nav, so commented-out links (e.g. Resume)
      are skipped automatically. Once the visitor scrolls to the very bottom,
@@ -147,7 +283,7 @@
     var fill = el.querySelector('.page-pager__fill');
     var msg = el.querySelector('.page-pager__msg');
     var stay = el.querySelector('.page-pager__stay');
-    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var reduced = REDUCED;
 
     var raf = 0, start = 0, lastSec = -1, armed = false, cancelled = false;
 
@@ -176,7 +312,7 @@
         msg.textContent = p < 1 ? 'Next in ' + sec + 's' : 'Opening…';
       }
       if (p < 1) { raf = requestAnimationFrame(tick); }
-      else { raf = 0; window.location.href = nextLink.href; }
+      else { raf = 0; navigateTo(nextLink.href); }
     }
     function begin() {
       if (raf || cancelled || reduced) return;
@@ -220,6 +356,9 @@
       setupBottleArtLock();
       setYear();
       setupPagePager();
+      setupTransitionToggle();
+      setupPageTransitions();
+      setupBuildUp();
     });
   } else {
     attachNavToggle();
@@ -227,5 +366,8 @@
     setupBottleArtLock();
     setYear();
     setupPagePager();
+    setupTransitionToggle();
+    setupPageTransitions();
+    setupBuildUp();
   }
 })();
