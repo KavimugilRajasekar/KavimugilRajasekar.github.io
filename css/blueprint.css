@@ -1787,3 +1787,26 @@ html.pt-off .pt-in { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .auto-scroll-btn.is-on::after { animation: none; }
 }
+
+/* ============================================================
+   Scroll progress line — bottom edge of the header (main.js)
+   ============================================================ */
+.scroll-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;            /* sits on top of the header's hairline border */
+  height: 3px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.scroll-progress.is-scrollable { opacity: 1; }
+.scroll-progress__bar {
+  display: block;
+  height: 100%;
+  background: var(--forest);
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+}

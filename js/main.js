@@ -361,6 +361,37 @@
   }
 
 
+  /* Reading-progress line along the bottom edge of the fixed header.
+     Fills left to right as the page scrolls (desktop and mobile). */
+  function setupScrollProgress() {
+    var header = document.querySelector('.site-header');
+    if (!header) return;
+    var track = document.createElement('div');
+    track.className = 'scroll-progress';
+    track.setAttribute('aria-hidden', 'true');
+    track.innerHTML = '<span class="scroll-progress__bar"></span>';
+    header.appendChild(track);
+    var bar = track.firstChild;
+    var root = document.documentElement;
+    var queued = false;
+
+    function update() {
+      queued = false;
+      var max = root.scrollHeight - window.innerHeight;
+      var p = max > 0 ? Math.min(Math.max(window.scrollY / max, 0), 1) : 0;
+      bar.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+      track.classList.toggle('is-scrollable', max > 0);
+    }
+    function queue() {
+      if (!queued) { queued = true; requestAnimationFrame(update); }
+    }
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    window.addEventListener('load', queue);  // images/fonts change page height
+    if ('ResizeObserver' in window) new ResizeObserver(queue).observe(document.body);
+    update();
+  }
+
   /* Floating auto-scroll button (desktop only, bottom-right). Off by default.
      When switched on it glides down the page at reading pace; on reaching the
      bottom the pager's existing countdown takes over and opens the next page.
@@ -453,6 +484,7 @@
       setupBrandSwap();
       setupBottleArtLock();
       setYear();
+      setupScrollProgress();
       setupPagePager();
       setupAutoScroll();
       setupTransitionToggle();
@@ -464,6 +496,7 @@
     setupBrandSwap();
     setupBottleArtLock();
     setYear();
+    setupScrollProgress();
     setupPagePager();
     setupAutoScroll();
     setupTransitionToggle();
