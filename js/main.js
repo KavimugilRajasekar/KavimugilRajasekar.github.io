@@ -232,6 +232,8 @@
      are skipped automatically. Once the visitor scrolls to the very bottom,
      the Next button's ring fills over AUTO_MS and then navigates; scrolling
      back up, pressing "Stay", or moving focus into the pager cancels it. */
+  var pagerApi = null; // set by setupPagePager, used by setupAutoScroll
+
   function setupPagePager() {
     var AUTO_MS = 5000;
     var nav = document.getElementById('nav-links');
@@ -342,7 +344,13 @@
     stay.addEventListener('click', function () {
       cancelled = true; reset();
       msg.textContent = 'Auto-advance paused';
+      document.dispatchEvent(new CustomEvent('pager:stay'));
     });
+
+    pagerApi = {
+      // Treat as user intent; clears an earlier "Stay" so the advance can run.
+      arm: function () { cancelled = false; onIntent(); }
+    };
     el.addEventListener('focusin', function (e) {
       if (raf && e.target !== stay) { cancelled = true; reset(); }
     });
@@ -352,6 +360,93 @@
     });
   }
 
+
+  /* Floating auto-scroll button (desktop only, bottom-right). Off by default.
+     When switched on it glides down the page at reading pace; on reaching the
+     bottom the pager's existing countdown takes over and opens the next page.
+     The "on" state lasts for this browser tab (sessionStorage), so the tour
+     carries on across pages; a new visit starts with it off again. Wheel,
+     touch, scroll keys or the pager's "Stay" button switch it off. */
+  function setupAutoScroll() {
+    if (!pagerApi) return; // only on pages that have a Next page
+    var SPEED = 90;        // px per second
+    var KEY = 'auto-scroll';
+    var root = document.documentElement;
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'auto-scroll-btn';
+    btn.innerHTML =
+      '<svg class="auto-scroll-btn__go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M6 6l6 6 6-6"/><path d="M6 12l6 6 6-6"/></svg>' +
+      '<svg class="auto-scroll-btn__stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+        '<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
+    document.body.appendChild(btn);
+
+    var on = false, raf = 0, last = 0, pos = 0;
+
+    var TOUCH_MQ = window.matchMedia ? window.matchMedia('(hover: none)') : null;
+    // Hidden by CSS on these too (keep in sync with blueprint.css).
+    function isMobile() {
+      return (MOBILE_MQ && MOBILE_MQ.matches) || (TOUCH_MQ && TOUCH_MQ.matches);
+    }
+    function atBottom() {
+      return window.innerHeight + window.scrollY >= root.scrollHeight - 4;
+    }
+    function sync() {
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var t = on ? 'Stop auto-scroll' : 'Auto-scroll to the next page';
+      btn.setAttribute('aria-label', t);
+      btn.title = t;
+    }
+    function frame(t) {
+      if (!on) { raf = 0; return; }
+      var dt = last ? Math.min(t - last, 50) : 16;
+      last = t;
+      if (atBottom()) { raf = 0; pagerApi.arm(); return; }
+      pos += SPEED * dt / 1000;
+      window.scrollTo({ top: Math.round(pos), left: 0, behavior: 'instant' });
+      raf = requestAnimationFrame(frame);
+    }
+    function start() {
+      if (isMobile()) return;
+      on = true; sync();
+      try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+      pagerApi.arm();
+      pos = window.scrollY; last = 0;
+      if (!raf) raf = requestAnimationFrame(frame);
+    }
+    function stop() {
+      if (!on) return;
+      on = false; sync();
+      try { sessionStorage.removeItem(KEY); } catch (e) {}
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    }
+
+    btn.addEventListener('click', function () { on ? stop() : start(); });
+
+    // The visitor taking over the scroll switches it off.
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchstart', stop, { passive: true });
+    window.addEventListener('keydown', function (e) {
+      if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key) &&
+          e.target === document.body) stop();
+    });
+    document.addEventListener('pager:stay', stop);
+    if (MOBILE_MQ && MOBILE_MQ.addEventListener) {
+      MOBILE_MQ.addEventListener('change', function () { if (isMobile()) stop(); });
+    }
+
+    sync();
+    var resume = false;
+    try { resume = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+    // Let the entry curtain lift before gliding on the next page.
+    if (resume) setTimeout(start, transitionsOff() ? 400 : 1200);
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
       attachNavToggle();
@@ -359,6 +454,7 @@
       setupBottleArtLock();
       setYear();
       setupPagePager();
+      setupAutoScroll();
       setupTransitionToggle();
       setupPageTransitions();
       setupBuildUp();
@@ -369,6 +465,7 @@
     setupBottleArtLock();
     setYear();
     setupPagePager();
+    setupAutoScroll();
     setupTransitionToggle();
     setupPageTransitions();
     setupBuildUp();

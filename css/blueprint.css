@@ -1739,3 +1739,51 @@ html.pt-off .pt-in { animation: none; }
   .page-pager__status { grid-column: 1 / -1; grid-row: 2; }
   .page-pager__link { gap: 10px; }
 }
+
+/* ============================================================
+   Auto-scroll button — floating, desktop only (main.js)
+   ============================================================ */
+.auto-scroll-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 150;
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--forest);
+  background: var(--paper);
+  color: var(--forest);
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  transition: background-color .2s ease, color .2s ease, transform .2s ease;
+}
+.auto-scroll-btn:hover,
+.auto-scroll-btn:focus-visible { background: var(--forest); color: var(--paper); transform: translateY(-2px); }
+.auto-scroll-btn__stop { display: none; }
+.auto-scroll-btn.is-on { background: var(--forest); color: var(--paper); }
+.auto-scroll-btn.is-on .auto-scroll-btn__go { display: none; }
+.auto-scroll-btn.is-on .auto-scroll-btn__stop { display: block; }
+.auto-scroll-btn.is-on::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px solid var(--forest);
+  animation: auto-scroll-pulse 1.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes auto-scroll-pulse {
+  from { transform: scale(1); opacity: 0.7; }
+  to   { transform: scale(1.35); opacity: 0; }
+}
+@media (max-width: 768px), (hover: none) {
+  .auto-scroll-btn { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auto-scroll-btn.is-on::after { animation: none; }
+}
